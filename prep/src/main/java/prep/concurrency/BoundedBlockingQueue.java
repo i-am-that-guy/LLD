@@ -1,9 +1,14 @@
-package prep.concurrency
+package prep.concurrency;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Objects;
 
 public class BoundedBlockingQueue<T> {
-    private final Deque<T> queue;ao-6++
+    private final Deque<T> queue;
     private final int capacity;
     private final Object lock = new Object();
+    private int maxObservedSize = 0;
 
     public BoundedBlockingQueue(int capacity) {
         if (capacity <= 0) {
@@ -20,6 +25,7 @@ public class BoundedBlockingQueue<T> {
                 lock.wait();
             }
             queue.addLast(item);
+            maxObservedSize = Math.max(maxObservedSize, queue.size());
             lock.notifyAll();
         }
     }
@@ -33,5 +39,10 @@ public class BoundedBlockingQueue<T> {
             return queue.removeFirst();
         }
 
+    }
+    int getMaxObservedSize() {
+        synchronized (lock) {
+            return maxObservedSize;
+        }
     }
 }
