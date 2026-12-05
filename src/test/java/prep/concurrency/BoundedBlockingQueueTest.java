@@ -4,18 +4,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
-public class BoundedBlockingQueueTest {
+import org.junit.jupiter.api.Test;
+
+class BoundedBlockingQueueTest {
     private static final int RUNS = 20;
     private static final int THREADS_PER_SIDE = 3;
     private static final int ITEMS_PER_THREAD = 1_000;
     private static final int TOTAL_ITEMS = THREADS_PER_SIDE * ITEMS_PER_THREAD;
     private static final int CAPACITY = 10;
 
-    public static void main(String[] args) throws InterruptedException {
+    @Test
+    void transfersEveryItemWithoutExceedingCapacity() throws InterruptedException {
         for (int run = 1; run <= RUNS; run++) {
             runOnce(run);
         }
-        System.out.println("All " + RUNS + " runs passed!");
     }
 
     private static void runOnce(int run) throws InterruptedException {
@@ -55,13 +57,20 @@ public class BoundedBlockingQueueTest {
             threads.add(consumer);
         }
 
-        for (Thread t : threads) t.start();
-
-        for (Thread t : threads) {
-            t.join(5_000);
-            if (t.isAlive()) {
-                throw new AssertionError("Run " + run + " timed out (possible deadlock) on " + t.getName());
+        try {
+            for (Thread thread : threads) {
+                thread.setDaemon(true);
+                thread.start();
             }
+
+            for (Thread thread : threads) {
+                thread.join(5_000);
+                if (thread.isAlive()) {
+                    throw new AssertionError("Run " + run + " timed out (possible deadlock) on " + thread.getName());
+                }
+            }
+        } finally {
+            threads.forEach(Thread::interrupt);
         }
 
         if (threadError.get() != null) {
