@@ -2,14 +2,16 @@ package prep.concurrency;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Objects;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class BoundedBlockingQueue<T> {
     private final Deque<T> queue;
     private final int capacity;
-    private final Object lock = new Object();
     private int maxObservedSize = 0;
-
+    private final ReentrantLock lock = new ReentrantLock();
+    private final Condition notEmpty = lock.newCondition();
+    private final Condition notFull = lock.newCondition();
     public BoundedBlockingQueue(int capacity) {
         if (capacity <= 0) {
             throw new IllegalArgumentException("capacity must be positive");
@@ -19,30 +21,40 @@ public class BoundedBlockingQueue<T> {
     }
 
     public void put(T item) throws InterruptedException {
-        Objects.requireNonNull(item);
-        synchronized (lock) {
-            while (queue.size() == capacity) {
-                lock.wait();
+        lock.lock();
+        try {
+            while(queue.size() == capacity) {
+                notFull.await();
             }
             queue.addLast(item);
+            notEmpty.signal();
             maxObservedSize = Math.max(maxObservedSize, queue.size());
-            lock.notifyAll();
+        }
+        finally {
+            lock.unlock();
         }
     }
 
     public T take() throws InterruptedException {
-        synchronized (lock) {
-            while (queue.isEmpty()) {
-                lock.wait();
+        lock.lock();
+        try {
+            while(queue.isEmpty()) {
+                notEmpty.await();
             }
-            lock.notifyAll();
+            notFull.signal();
             return queue.removeFirst();
         }
-
+        finally {
+            lock.unlock();
+        }
     }
     int getMaxObservedSize() {
-        synchronized (lock) {
+        lock.lock();
+        try {
             return maxObservedSize;
+        }
+        finally {
+            lock.unlock();
         }
     }
 }
